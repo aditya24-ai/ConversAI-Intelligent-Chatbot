@@ -4,15 +4,16 @@ import os
 from openai import OpenAI
 dotenv.load_dotenv()
 import tiktoken
-import time
 
-class chatbot:
+class Chatbot:
     def __init__(self):
-        
+        api_key = os.getenv("GROQ_API_KEY")
+        if not api_key:
+            raise ValueError("GROQ_API_KEY is missing!")
 
-        self.client=OpenAI(
-        api_key=os.getenv('GROQ_API_KEY'),
-        base_url='https://api.groq.com/openai/v1'
+        self.client = OpenAI(
+        api_key=api_key,
+        base_url="https://api.groq.com/openai/v1"
         )
 
         self.messages=[
@@ -32,16 +33,16 @@ class chatbot:
         response=self.client.chat.completions.create(
             model='openai/gpt-oss-20b',
             messages=self.messages,
-            stream=True)
+            stream=True,
+            stream_options={"include_usage": True})
 
-        response_text=" "
+        response_text=""
         for chunk in response:
             if chunk.choices:
                 delta=chunk.choices[0].delta.content
                 if delta:
                     print(delta,end='',flush=True)
-                    response_text+=delta
-                    time.sleep(0.05)  
+                    response_text+=delta  
 
             if chunk.usage:
                 self.total_tokens += chunk.usage.total_tokens
@@ -54,6 +55,10 @@ class chatbot:
         "role":"assistant",
         "content":response_text
         })
+
+        self.iteration += 1
+        if self.iteration % 5 == 0:
+            self.summary()
         return response_text
 
     def summary(self):
@@ -75,9 +80,11 @@ class chatbot:
     def conv_loop(self):
         encoding=tiktoken.get_encoding('cl100k_base')
         while True:
-            self.iteration+=1
-            user_input=input('Ask Something: (Type q to terminate): ').strip().lower()
-            if user_input=='q':
+            user_input=input('Ask Something: (Type q to terminate): ').strip()
+            if not user_input:
+                print("Please enter a message.")
+                continue
+            if user_input.lower()=="q":
                 print('See you later!.')
                 break
             token_count=len(encoding.encode(user_input))
@@ -87,7 +94,7 @@ class chatbot:
                 continue
 
             if self.total_tokens>=4000:
-                print('Token limit reached. Please clear the conversation or terminate.')
+                print('Cumulative Token limit reached. Please clear the conversation or terminate.')
                 break
 
             self.bot(user_input)
@@ -95,14 +102,14 @@ class chatbot:
         for message in self.messages:
             print(message)
         #assume 5cents per million token for input and 8 cents per million token for output
-        input_cost = (self.input_tokens / 1_000_000) * 5
-        output_cost = (self.output_tokens / 1_000_000) * 8
+        input_cost = (self.input_tokens / 1_000_000) * 0.05
+        output_cost = (self.output_tokens / 1_000_000) * 0.08
         print(f'Total tokens used: {self.total_tokens}')
         print(f'Input tokens: {self.input_tokens}')
         print(f'Output tokens: {self.output_tokens}')
         print(f'Estimated cost: ${input_cost + output_cost:.2f}')
 def main():
-    bot=chatbot()
+    bot=Chatbot()
     bot.conv_loop()
     bot.report()
 if __name__ == "__main__":
